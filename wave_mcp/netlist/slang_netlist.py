@@ -549,6 +549,23 @@ def _record_assignment(assign_expr, control: List[str], guard: List[dict],
         mb.add_driver(l, kind, rhs, control, loc, guard)
 
 
+def _record_primitive(inst, mb: _ModuleBuilder):
+    """Trace unidirectional logic gates without guessing switch or UDP directions."""
+    name = inst.primitiveType.name
+    ports = inst.portConnections
+    if name in ("and", "nand", "or", "nor", "xor", "xnor"):
+        outputs, inputs = ports[:1], ports[1:]
+    elif name in ("buf", "not"):
+        # Multiple outputs are legal, followed by one input.
+        outputs, inputs = ports[:-1], ports[-1:]
+    else:
+        return
+    rhs = [signal for expr in inputs for signal in _named_values(expr)]
+    for output in outputs:
+        for lhs in _driver_targets(output):
+            mb.add_driver(lhs, "primitive", rhs, [], inst.location)
+
+
 def _process_member(m, mb: _ModuleBuilder, builders, loc: _Loc, prefix: str,
                     instance_tree: Dict[str, str]):
     """Process a single body member into the module builder.
@@ -567,6 +584,8 @@ def _process_member(m, mb: _ModuleBuilder, builders, loc: _Loc, prefix: str,
             _record_assignment_continuous(getattr(m, "assignment", None), mb)
         elif tn == "ProceduralBlockSymbol":
             _walk_statement(getattr(m, "body", None), [], [], mb)
+        elif tn == "PrimitiveInstanceSymbol":
+            _record_primitive(m, mb)
         elif tn == "InstanceSymbol":
             _record_instance(m, mb, builders, loc, prefix, instance_tree)
         elif tn in ("GenerateBlockSymbol", "GenerateBlockArraySymbol"):
