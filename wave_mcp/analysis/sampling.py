@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence
 
+from .. import timeutil
+
 #: Fallback target when the caller does not pass one. Large enough for a real
 #: timeline, small enough to survive an LLM context window.
 DEFAULT_LIMIT = 1000
@@ -45,7 +47,8 @@ def sample_indices(total: int, limit: int) -> Sequence[int]:
                    for i in range(limit)})
 
 
-def downsample(rows: List[Any], limit: int) -> Dict[str, Any]:
+def downsample(rows: List[Any], limit: int,
+               timescale_exp: Optional[int] = None) -> Dict[str, Any]:
     """Reduce ``rows`` to at most ``limit`` entries, evenly spread.
 
     The first and last rows are always kept: they carry the values held at the
@@ -67,10 +70,11 @@ def downsample(rows: List[Any], limit: int) -> Dict[str, Any]:
     if len(rows) <= limit:
         return {"values": rows, "count": len(rows)}
     kept = [rows[i] for i in sample_indices(len(rows), limit)]
-    return sampled_result(kept, len(rows))
+    return sampled_result(kept, len(rows), timescale_exp)
 
 
-def sampled_result(rows: List[Any], total: int) -> Dict[str, Any]:
+def sampled_result(rows: List[Any], total: int,
+                   timescale_exp: Optional[int] = None) -> Dict[str, Any]:
     """Attach the same bookkeeping to rows selected during a streaming scan."""
     if total == len(rows):
         return {"values": rows, "count": total}
@@ -84,19 +88,26 @@ def sampled_result(rows: List[Any], total: int) -> Dict[str, Any]:
                  "Pass resume_from back as start to walk the skipped detail, "
                  "or narrow start/end for the full-resolution timeline."),
     }
-    nxt = _resume_from(rows)
+    nxt = _resume_from(rows, timescale_exp)
     if nxt is not None:
         out["resume_from"] = nxt
     return out
 
 
-def _resume_from(kept: List[Any]) -> Optional[Any]:
+def _resume_from(kept: List[Any],
+                 timescale_exp: Optional[int] = None) -> Optional[Any]:
     """Where a caller should resume to see the detail this reply skipped.
 
-    Returns the ``time`` of the second kept row (the end of the first fully
-    detailed span), or None when the rows are not time-stamped dicts. Callers
+    Returns the exact time of the second kept row when the timescale is known,
+    otherwise its displayed time, or None when it is unavailable. Callers
     pass it back as ``start``.
     """
     if len(kept) < 2 or not isinstance(kept[1], dict):
         return None
-    return kept[1].get("time")
+    row = kept[1]
+    units = row.get("time_units")
+    if timescale_exp is not None and isinstance(units, int) and units >= 0:
+        # The display time is rounded to four significant digits. A cursor
+        # must instead identify the exact tick, or resuming can skip changes.
+        return timeutil.format_fst_time_exact(units, timescale_exp)
+    return row.get("time")

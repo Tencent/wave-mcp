@@ -96,3 +96,18 @@ def format_fst_time(units: int, timescale_exp: int) -> str:
                 return f"{int(round(scaled))}{unit}"
             return f"{scaled:.4g}{unit}"
     return f"{seconds:g}s"
+
+
+def format_fst_time_exact(units: int, timescale_exp: int) -> str:
+    """Format a nonnegative time exactly, for use as a later query input."""
+    units = int(units)
+    candidates = [u for u, e in _UNIT_EXP.items() if e <= timescale_exp]
+    unit = max(candidates, key=lambda u: _UNIT_EXP[u], default="fs")
+    shift = timescale_exp - _UNIT_EXP[unit]
+    if units == 0:
+        return "0" + unit
+    if shift >= 0:
+        return str(units) + "0" * shift + unit
+    digits = str(units).rjust(-shift + 1, "0")
+    whole, frac = digits[:shift], digits[shift:].rstrip("0")
+    return whole + ("." + frac if frac else "") + unit

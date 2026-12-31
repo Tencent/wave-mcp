@@ -65,7 +65,7 @@ def read_values(fst, paths: List[str], start: int, end: int,
                 })
                 continue
         entry: Dict[str, Any] = {"path": p}
-        entry.update(sampling.downsample(rows, n))
+        entry.update(sampling.downsample(rows, n, fst.timescale_exp))
         out.append(entry)
     return {"signals": out}
 

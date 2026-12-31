@@ -137,7 +137,7 @@ def sample_table(fst, paths: Sequence[str], clock: str,
             value = fst.value_at(p, row["time_units"])
             row["values"][p] = (value or {}).get("value")
 
-    reduced = sampling.sampled_result(cycles, total)
+    reduced = sampling.sampled_result(cycles, total, fst.timescale_exp)
     out = {"clock": clock, "edge": edge,
            "signals": list(known),
            "cycles": reduced.pop("values"),

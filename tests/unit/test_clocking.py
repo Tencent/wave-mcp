@@ -66,7 +66,7 @@ def test_long_core_queries(long_fst):
     assert wide["count"] == 3 and wide["total_available"] == N
     assert wide["sampled"] is True
     assert wide["sample_rate"] == round(3 / N, 6)
-    assert wide["resume_from"] == wide["cycles"][1]["time"]
+    assert wide["resume_from"] == "220005ns"
 
 
 @pytest.mark.parametrize("k", [199998, 199999, 200000, 200001, 220002])
